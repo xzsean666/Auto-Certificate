@@ -74,9 +74,7 @@ server {
         proxy_set_header X-Forwarded-Port $server_port;
         proxy_set_header CF-Connecting-IP $http_cf_connecting_ip;
 
-        # WebSocket 协议升级支持
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
+{{WEBSOCKET_DIRECTIVES}}
 
         # 超时配置
         proxy_connect_timeout {{PROXY_CONNECT_TIMEOUT}};

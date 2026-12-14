@@ -9,7 +9,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-source "$PROJECT_ROOT/config.env"
+# Always source and package sanitized config.env.example so local secrets are never bundled into .deb
+CONFIG_TEMPLATE="$PROJECT_ROOT/config.env.example"
+if [ ! -f "$CONFIG_TEMPLATE" ]; then
+    echo "[!] 未找到 config.env.example，无法构建干净的分发包。" >&2
+    exit 1
+fi
+source "$CONFIG_TEMPLATE"
 
 PKG_NAME="ngx-cert-manager"
 PKG_VERSION="${NGX_CERT_MANAGER_VERSION:-1.0.0}"
@@ -86,8 +92,8 @@ chmod 755 "$BUILD_ROOT/usr/bin/ngx-cert-manager"
 
 cp -r "$PROJECT_ROOT/lib/"* "$BUILD_ROOT/usr/share/ngx-cert-manager/lib/"
 cp -r "$PROJECT_ROOT/templates/"* "$BUILD_ROOT/usr/share/ngx-cert-manager/templates/"
-cp "$PROJECT_ROOT/config.env" "$BUILD_ROOT/usr/share/ngx-cert-manager/config.env"
-cp "$PROJECT_ROOT/config.env" "$BUILD_ROOT/etc/ngx-cert-manager/config.env"
+cp "$CONFIG_TEMPLATE" "$BUILD_ROOT/usr/share/ngx-cert-manager/config.env"
+cp "$CONFIG_TEMPLATE" "$BUILD_ROOT/etc/ngx-cert-manager/config.env"
 
 # 5. Build .deb package with dpkg-deb or fallback to tar
 if command -v dpkg-deb >/dev/null 2>&1; then

@@ -16,7 +16,7 @@ trap 'cleanup_test_sandbox "$SANDBOX"' EXIT
 export LOG_FILE="$SANDBOX/test_app.log"
 export NO_COLOR=1 # For deterministic string comparisons
 
-source "$PROJECT_ROOT/config.env"
+load_project_config "$PROJECT_ROOT"
 source "$PROJECT_ROOT/lib/ui.sh"
 
 # Test 1: ui_strip_ansi

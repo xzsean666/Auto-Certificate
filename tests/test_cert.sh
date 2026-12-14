@@ -21,7 +21,7 @@ export ACME_WEBROOT_DIR="$SANDBOX/var/www/certbot"
 export NGINX_CONF_DIR="$SANDBOX/etc/nginx/conf.d"
 export LETSENCRYPT_LIVE_DIR="$SANDBOX/etc/letsencrypt/live"
 
-source "$PROJECT_ROOT/config.env"
+load_project_config "$PROJECT_ROOT"
 source "$PROJECT_ROOT/lib/ui.sh"
 source "$PROJECT_ROOT/lib/env.sh"
 source "$PROJECT_ROOT/lib/nginx.sh"

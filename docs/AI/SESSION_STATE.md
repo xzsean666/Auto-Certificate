@@ -35,8 +35,14 @@
     - 增加 `scripts/build_deb.sh` / `make deb`，一键生成标准 Debian/Ubuntu 安装包 `dist/ngx-cert-manager_1.0.0_all.deb`。
 13. **纯 HTTP 80 反向代理支持 (Cloudflare CDN Flexible SSL 场景) 与 Examples 示例集**:
     - 新增 `templates/proxy-http.conf.tpl`，支持 `--no-ssl` / `--http-only` 纯 HTTP 80 端口反向代理。
-    - 在 `examples/` 目录下提供 5 个即插即用生产场景脚本与详细说明文档 (`01_standard_ssl_proxy.sh`, `02_cloudflare_http_only.sh`, `03_multiple_websites.sh`, `04_unix_socket_upstream.sh`, `05_auto_renew_management.sh`, `examples/README.md`)。
+    - 在 `examples/` 目录下提供 8 个即插即用生产场景脚本与详细说明文档 (`01` ~ `08`, `examples/README.md`)。
     - 确认并详述单服务器多站点解耦托管机制与全自动证书续期守护（Systemd Timer 3600s 抖动 + 自动平滑重载）。
+14. **Cloudflare DNS-01、Bearer 鉴权、LLM 优化与工程化全面加固**:
+    - 支持 `--dns-cf` / `--cf-token` 与上级泛域名证书复用、自定义 `--https-port` 与 `stream` 443 自动探测。
+    - 新增 Bearer Token 鉴权（`--auth-bearer` / `--gen-bearer`）与 `token` 全生命周期子命令，支持正则元字符转义与 `--no-ws` 开关生效。
+    - 新增 `--optimize-llm`（600s 超时、零缓冲 SSE 流式、Lua `reasoning_effort` 注入）与 `domain_is_cloudflare_ip` 精确 32 位 CIDR 掩码匹配。
+    - 将 `config.env.exmaple` 规范为 `config.env.example`，全链路支持缺省配置回退，`.deb` 构建强制使用脱敏模板。
+    - 新增标准自动发现 Skill (`.agents/skills/ngx-cert-manager/SKILL.md`) 与仓库级 `AGENTS.md`，修复文档死链并脱敏示例。
 
 ## 修改与新建的文件
 - `config.env`

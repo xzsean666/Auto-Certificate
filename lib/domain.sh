@@ -12,12 +12,25 @@ _NGX_LIB_DOMAIN_LOADED=1
 
 # Ensure dependencies are loaded
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=config.env
-[ -f "$_SCRIPT_DIR/../config.env" ] && source "$_SCRIPT_DIR/../config.env"
+# shellcheck source=config.env.example
+if [ -f "$_SCRIPT_DIR/../config.env" ]; then
+    source "$_SCRIPT_DIR/../config.env"
+elif [ -f "$_SCRIPT_DIR/../config.env.example" ]; then
+    source "$_SCRIPT_DIR/../config.env.example"
+fi
 # shellcheck source=lib/ui.sh
 [ -f "$_SCRIPT_DIR/ui.sh" ] && source "$_SCRIPT_DIR/ui.sh"
 # shellcheck source=lib/env.sh
 [ -f "$_SCRIPT_DIR/env.sh" ] && source "$_SCRIPT_DIR/env.sh"
+
+# Helper: convert IPv4 dotted string to 32-bit unsigned integer
+_domain_ipv4_to_int() {
+    local ip="$1"
+    local IFS='.'
+    local -a octets=()
+    read -r -a octets <<< "$ip"
+    echo $(( (10#${octets[0]} << 24) | (10#${octets[1]} << 16) | (10#${octets[2]} << 8) | 10#${octets[3]} ))
+}
 
 # Helper: validate IPv4 regex
 domain_is_valid_ipv4() {
@@ -26,9 +39,10 @@ domain_is_valid_ipv4() {
     if [[ "$ip" =~ $regex ]]; then
         # Check each octet <= 255
         local IFS='.'
-        local -a octets=($ip)
+        local -a octets=()
+        read -r -a octets <<< "$ip"
         for octet in "${octets[@]}"; do
-            if [ "$octet" -gt 255 ]; then
+            if [ "$((10#$octet))" -gt 255 ]; then
                 return 1
             fi
         done
@@ -87,7 +101,6 @@ domain_get_public_ipv6() {
 domain_resolve_ipv4() {
     local domain="$1"
     local timeout="${DNS_TIMEOUT:-5}"
-    local ips=()
 
     if [ -z "$domain" ]; then
         return 1
@@ -136,37 +149,36 @@ domain_resolve_ipv4() {
     return 1
 }
 
-# 4. Check if an IP belongs to Cloudflare CDN CIDRs
+# 4. Check if an IP belongs to Cloudflare CDN CIDRs (true 32-bit bitmask match)
 domain_is_cloudflare_ip() {
     local ip="$1"
     if ! domain_is_valid_ipv4 "$ip"; then
         return 1
     fi
 
-    # Check against known Cloudflare CIDR prefixes
+    local ip_int
+    ip_int="$(_domain_ipv4_to_int "$ip")"
+
     local cf_cidrs=("${CLOUDFLARE_IPV4_CIDRS[@]:-}")
     for cidr in "${cf_cidrs[@]}"; do
         local network="${cidr%/*}"
         local prefix="${cidr#*/}"
-        # Basic prefix matching check
-        local net_prefix
-        case "$prefix" in
-            20)
-                # Matches first two octets approximately or prefix
-                net_prefix="$(echo "$network" | cut -d. -f1-2)"
-                ;;
-            18|17|16|15|14|13)
-                net_prefix="$(echo "$network" | cut -d. -f1-2)"
-                ;;
-            22|24)
-                net_prefix="$(echo "$network" | cut -d. -f1-3)"
-                ;;
-            *)
-                net_prefix="$(echo "$network" | cut -d. -f1-2)"
-                ;;
-        esac
+        if ! domain_is_valid_ipv4 "$network"; then
+            continue
+        fi
+        if ! [[ "$prefix" =~ ^[0-9]+$ ]] || [ "$prefix" -lt 0 ] || [ "$prefix" -gt 32 ]; then
+            continue
+        fi
 
-        if [[ "$ip" == "$net_prefix"* ]]; then
+        local net_int mask
+        net_int="$(_domain_ipv4_to_int "$network")"
+        if [ "$prefix" -eq 0 ]; then
+            mask=0
+        else
+            mask=$(( (0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF ))
+        fi
+
+        if [ $(( ip_int & mask )) -eq $(( net_int & mask )) ]; then
             return 0
         fi
     done

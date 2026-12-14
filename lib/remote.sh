@@ -12,8 +12,12 @@ _NGX_LIB_REMOTE_LOADED=1
 
 # Ensure dependencies are loaded
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=config.env
-[ -f "$_SCRIPT_DIR/../config.env" ] && source "$_SCRIPT_DIR/../config.env"
+# shellcheck source=config.env.example
+if [ -f "$_SCRIPT_DIR/../config.env" ]; then
+    source "$_SCRIPT_DIR/../config.env"
+elif [ -f "$_SCRIPT_DIR/../config.env.example" ]; then
+    source "$_SCRIPT_DIR/../config.env.example"
+fi
 # shellcheck source=lib/ui.sh
 [ -f "$_SCRIPT_DIR/ui.sh" ] && source "$_SCRIPT_DIR/ui.sh"
 
@@ -24,7 +28,17 @@ remote_pack_bundle() {
 
     ui_info "正在打包本地运维组件库..."
 
-    # Create tarball containing ngx-cert-manager, main.sh, config.env, lib/, templates/
+    # Create tarball containing ngx-cert-manager, main.sh, config.env (or config.env.example), lib/, templates/
+    local pack_items=(lib templates)
+    [ -f "$project_root/ngx-cert-manager" ] && pack_items+=(ngx-cert-manager)
+    [ -f "$project_root/main.sh" ] && pack_items+=(main.sh)
+    if [ -f "$project_root/config.env" ]; then
+        pack_items+=(config.env)
+    fi
+    if [ -f "$project_root/config.env.example" ]; then
+        pack_items+=(config.env.example)
+    fi
+
     tar -czf "$output_tar" \
         -C "$project_root" \
         --exclude='.git' \
@@ -34,16 +48,7 @@ remote_pack_bundle() {
         --exclude='*.log' \
         --exclude='*.tmp' \
         --exclude='*.bak' \
-        ngx-cert-manager main.sh config.env lib templates 2>/dev/null || {
-            # Fallback if some files not yet present during testing
-            tar -czf "$output_tar" \
-                -C "$project_root" \
-                --exclude='.git' \
-                --exclude='.backup' \
-                --exclude='tests' \
-                --exclude='dist' \
-                config.env lib templates 2>/dev/null || true
-        }
+        "${pack_items[@]}" 2>/dev/null || true
 
     if [ -f "$output_tar" ] && [ -s "$output_tar" ]; then
         echo "$output_tar"
@@ -143,7 +148,7 @@ remote_execute() {
             if [[ "$raw_key" =~ ^~/ ]]; then
                 [ -n "$real_home" ] && [ -f "${real_home}/${raw_key#~/}" ] && resolved_key="${real_home}/${raw_key#~/}"
             elif [ -n "$real_home" ] && [ "$real_home" != "$HOME" ] && [[ "$resolved_key" == "$HOME"* ]]; then
-                local alt_key="${real_home}${resolved_key#$HOME}"
+                local alt_key="${real_home}${resolved_key#"$HOME"}"
                 [ -f "$alt_key" ] && resolved_key="$alt_key"
             fi
         fi
@@ -157,7 +162,7 @@ remote_execute() {
     local remote_cmd
     remote_cmd="$(remote_build_remote_command "$remote_tmp_dir" "${subcommands[@]}")"
 
-    ui_section "建立无痕 SSH 远程运维通道: ${USER_HOST}"
+    ui_section "建立无痕 SSH 远程运维通道: ${USER_HOST:-$ssh_target}"
     ui_info "传输临时运维套件并启动远端控制台..."
 
     # Pipe bundle into ssh and allocate pseudo-terminal

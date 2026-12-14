@@ -12,7 +12,7 @@
 set -euo pipefail
 
 # 1. 设置业务参数
-DOMAIN="server-10001.002788.xyz"
+DOMAIN="api.example.com"
 
 # 2. 定位执行入口
 CMD="ngx-cert-manager"

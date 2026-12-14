@@ -16,7 +16,7 @@ trap 'cleanup_test_sandbox "$SANDBOX"' EXIT
 export LOG_FILE="$SANDBOX/test_env.log"
 export NO_COLOR=1
 
-source "$PROJECT_ROOT/config.env"
+load_project_config "$PROJECT_ROOT"
 source "$PROJECT_ROOT/lib/ui.sh"
 source "$PROJECT_ROOT/lib/env.sh"
 

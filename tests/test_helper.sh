@@ -169,3 +169,12 @@ cleanup_test_sandbox() {
         rm -rf "$sandbox_dir"
     fi
 }
+
+load_project_config() {
+    local root_dir="$1"
+    if [ -f "$root_dir/config.env" ]; then
+        source "$root_dir/config.env"
+    elif [ -f "$root_dir/config.env.example" ]; then
+        source "$root_dir/config.env.example"
+    fi
+}

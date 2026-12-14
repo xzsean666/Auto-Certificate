@@ -254,7 +254,7 @@ env_check_ipv6() {
     if [ -f "/proc/net/if_inet6" ]; then
         # If file has contents, interfaces have IPv6 assigned
         local count
-        count="$(grep -v "lo$" /proc/net/if_inet6 2>/dev/null | wc -l || echo "0")"
+        count="$(grep -cv "lo$" /proc/net/if_inet6 2>/dev/null || echo "0")"
         if [ "$count" -gt 0 ]; then
             HAS_IPV6=1
             ui_debug "IPv6 interface detected with active addresses ($count entries)"

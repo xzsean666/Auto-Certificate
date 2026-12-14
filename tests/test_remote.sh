@@ -16,7 +16,7 @@ trap 'cleanup_test_sandbox "$SANDBOX"' EXIT
 export LOG_FILE="$SANDBOX/test_remote.log"
 export NO_COLOR=1
 
-source "$PROJECT_ROOT/config.env"
+load_project_config "$PROJECT_ROOT"
 source "$PROJECT_ROOT/lib/ui.sh"
 source "$PROJECT_ROOT/lib/remote.sh"
 
@@ -32,7 +32,9 @@ mkdir -p "$extract_dir"
 tar -xzf "$tar_output" -C "$extract_dir"
 
 assert_file_exists "$extract_dir/ngx-cert-manager" "Unpacked bundle contains ngx-cert-manager"
-assert_file_exists "$extract_dir/config.env" "Unpacked bundle contains config.env"
+bundled_cfg="$extract_dir/config.env"
+[ ! -f "$bundled_cfg" ] && bundled_cfg="$extract_dir/config.env.example"
+assert_file_exists "$bundled_cfg" "Unpacked bundle contains config file"
 assert_file_exists "$extract_dir/lib/ui.sh" "Unpacked bundle contains lib/ui.sh"
 assert_file_exists "$extract_dir/templates/proxy-ssl.conf.tpl" "Unpacked bundle contains templates"
 
@@ -62,7 +64,7 @@ assert_contains "$cmd_str" "ngx-cert-manager" "Command launches ngx-cert-manager
 
 # Test 4: Verify config.env in bundle contains Cloudflare configuration
 test_case "config.env inside unpacked bundle preserves Cloudflare settings"
-assert_contains "$(cat "$extract_dir/config.env")" "CF_DNS_API_TOKEN" "Preserves CF_DNS_API_TOKEN"
-assert_contains "$(cat "$extract_dir/config.env")" "DEFAULT_CERT_MODE" "Preserves DEFAULT_CERT_MODE"
+assert_contains "$(cat "$bundled_cfg")" "CF_DNS_API_TOKEN" "Preserves CF_DNS_API_TOKEN"
+assert_contains "$(cat "$bundled_cfg")" "DEFAULT_CERT_MODE" "Preserves DEFAULT_CERT_MODE"
 
 test_summary

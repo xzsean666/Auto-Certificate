@@ -53,34 +53,40 @@ flowchart TD
 本套件严格遵循「单入口、强内聚、低耦合、高可测」的设计原则：
 
 ```text
-ngx-cert-manager/
-├── main.sh                       # 统一入口脚本 (CLI参数解析、主菜单路由、远程分发)
-├── config.env                    # 全局默认配置 (ACME路径、模板路径、重试次数、超时配置)
+Auto-Certificate/
+├── AGENTS.md                     # AI Agent 仓库级约束入口
+├── .agents/skills/ngx-cert-manager/SKILL.md # 标准自动发现 AI Skill
+├── ngx-cert-manager              # 统一入口脚本 (CLI参数解析、主菜单路由、远程分发)
+├── main.sh                       # 向后兼容包装入口 (透传至 ngx-cert-manager)
+├── config.env.example            # 全局配置模板 (本地可复制为 config.env，不入库)
 ├── lib/                          # 核心功能模块库
 │   ├── ui.sh                     # 终端 UI 渲染引擎 (ANSI 调色盘、横幅、加载动画、状态表格)
 │   ├── env.sh                    # 系统环境识别 (OS检测、Root权限、IPv6能力探测、包管理器适配)
-│   ├── nginx.sh                  # Nginx 运维引擎 (安装检测、源适配、平滑重载、全局ACME规则)
-│   ├── domain.sh                 # 域名健康与DNS预检 (公网IP多源嗅探、DNS解析核对、80端口冲突自愈)
-│   ├── cert.sh                   # 证书全生命周期 (Webroot/Standalone 签发、吊销、大盘看板、Staging测试)
-│   ├── proxy.sh                  # 反向代理引擎 (站点增删改查、WS映射、安全头部、原子配置生效与回滚)
+│   ├── nginx.sh                  # Nginx 运维引擎 (安装检测、源适配、Stream 443探测、全局ACME规则)
+│   ├── domain.sh                 # 域名健康与DNS预检 (公网IP嗅探、CIDR校验、DNS核对、80端口自愈)
+│   ├── cert.sh                   # 证书全生命周期 (Webroot/Standalone/Cloudflare DNS-01 签发、吊销、大盘)
+│   ├── proxy.sh                  # 反向代理引擎 (站点管理、Bearer鉴权、LLM流式/Lua优化、原子回滚)
 │   ├── systemd.sh                # 自动化续期守护 (Systemd Service/Timer 注入、Cron 降级、日志监控)
 │   └── remote.sh                 # 远程 SSH 引擎 (动态打包、网络流传输、伪终端透传、退出信号清理)
 ├── templates/                    # Nginx 与 Systemd 配置模板
 │   ├── acme-global.conf.tpl      # 全局 /.well-known/ 穿透验证规则模板
 │   ├── websocket-map.conf.tpl    # 全局 Connection Upgrade Map 规则模板
 │   ├── proxy-ssl.conf.tpl        # 现代安全 SSL 反向代理生产站点模板 (自适应 HTTP/2 与 IPv6)
+│   ├── proxy-http.conf.tpl       # 纯 HTTP 80 反向代理模板 (--no-ssl / Cloudflare Flexible)
 │   ├── certbot-renew.service.tpl # Systemd 定时续期服务模板
 │   └── certbot-renew.timer.tpl   # Systemd 定时续期 Timer 模板 (含随机抖动)
-└── docs/                         # AI 协作与开发文档体系
-    ├── AI/
-    │   ├── GOAL.md               # 项目总目标与演进规划
-    │   ├── ARCHITECTURE.md       # 本架构设计规范 (事实来源)
-    │   ├── DECISIONS.md          # 关键技术决策记录 (ADR)
-    │   ├── TASK_INDEX.md         # 任务索引大盘
-    │   ├── SESSION_STATE.md      # 会话上下文恢复状态
-    │   └── tasks/                # 细粒度任务详情
-    │       ├── TASK-001.md
-    │       └── ...
+└── docs/                         # 用户文档与 AI 协作规范体系
+    ├── CLI_REFERENCE.md          # 完整 CLI 命令与参数字典
+    ├── FULL_SCENARIOS_GUIDE.md   # 全场景实战与选型指南
+    ├── INTRANET_FRP_WILDCARD_GUIDE.md # 内网穿透与泛域名实战手册
+    └── AI/
+        ├── GOAL.md               # 项目总目标与演进规划
+        ├── ARCHITECTURE.md       # 本架构设计规范 (事实来源)
+        ├── DECISIONS.md          # 关键技术决策记录 (ADR)
+        ├── SKILL.md              # AI 运维技能与 Runbook 镜像
+        ├── TASK_INDEX.md         # 任务索引大盘
+        ├── SESSION_STATE.md      # 会话上下文恢复状态
+        └── tasks/                # 细粒度任务详情
 ```
 
 ---

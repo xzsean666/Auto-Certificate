@@ -181,42 +181,42 @@ flowchart TD
 
 * **适用场景**：
   * 家庭宽带、实验室、内网开发机无独立公网 IP；
-  * 通过 FRP 客户端将公网云服务器的某个高位端口（如 `26703`）映射给内网 `192.168.31.110` 的 `443` 端口；
+  * 通过 FRP 客户端将公网云服务器的某个高位端口（如 `26703`）映射给内网 `192.168.1.100` 的 `443` 端口；
   * **目标**：公网只开这一个端口（`26703`），承载内网任意多个不同子域名的服务。
 * **架构配置关键**：
   1. FRP 必须使用 **`type = "tcp"`**（透传原生 TLS 报文）；
-  2. 申请一张 `*.sean-server.002788.xyz` 泛域名证书；
+  2. 申请一张 `*.lan.example.com` 泛域名证书；
   3. 内网 Nginx 依据 TLS SNI 域名识别，自动精准分发到不同的内网端口或不同的局域网 IP。
 * **核心命令**：
   ```bash
   # 1. 签发泛域名证书 (一次签发，所有二级子域名终身受用)
-  ./ngx-cert-manager --ssh root@192.168.31.110 --ssh-key ~/ssh/sean cert issue \
-      --domain "*.sean-server.002788.xyz" \
-      --email admin@002788.xyz \
+  ./ngx-cert-manager --ssh root@192.168.1.100 --ssh-key ~/.ssh/id_rsa cert issue \
+      --domain "*.lan.example.com" \
+      --email admin@example.com \
       --dns-cf
 
   # 2. 映射服务 A (如 10201 端口)
-  ./ngx-cert-manager --ssh root@192.168.31.110 --ssh-key ~/ssh/sean site add \
-      --domain 10201.sean-server.002788.xyz \
+  ./ngx-cert-manager --ssh root@192.168.1.100 --ssh-key ~/.ssh/id_rsa site add \
+      --domain 10201.lan.example.com \
       --upstream 127.0.0.1:10201 \
       --dns-cf
 
   # 3. 映射服务 B (如 10202 端口)
-  ./ngx-cert-manager --ssh root@192.168.31.110 --ssh-key ~/ssh/sean site add \
-      --domain 10202.sean-server.002788.xyz \
+  ./ngx-cert-manager --ssh root@192.168.1.100 --ssh-key ~/.ssh/id_rsa site add \
+      --domain 10202.lan.example.com \
       --upstream 127.0.0.1:10202 \
       --dns-cf
 
-  # 4. 映射局域网另一台机器 (如 NAS 192.168.31.200:5000)
-  ./ngx-cert-manager --ssh root@192.168.31.110 --ssh-key ~/ssh/sean site add \
-      --domain nas.sean-server.002788.xyz \
-      --upstream 192.168.31.200:5000 \
+  # 4. 映射局域网另一台机器 (如 NAS 192.168.1.200:5000)
+  ./ngx-cert-manager --ssh root@192.168.1.100 --ssh-key ~/.ssh/id_rsa site add \
+      --domain nas.lan.example.com \
+      --upstream 192.168.1.200:5000 \
       --dns-cf
   ```
 * **访问方式**：
-  * `https://10201.sean-server.002788.xyz:26703/`
-  * `https://10202.sean-server.002788.xyz:26703/`
-  * `https://nas.sean-server.002788.xyz:26703/`
+  * `https://10201.lan.example.com:26703/`
+  * `https://10202.lan.example.com:26703/`
+  * `https://nas.lan.example.com:26703/`
 
 > 详细配置与原理请参阅专用手册：[内网穿透与泛域名 SSL 反向代理完整运维指南](INTRANET_FRP_WILDCARD_GUIDE.md)。
 

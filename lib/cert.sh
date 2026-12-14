@@ -12,8 +12,12 @@ _NGX_LIB_CERT_LOADED=1
 
 # Ensure dependencies are loaded
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=config.env
-[ -f "$_SCRIPT_DIR/../config.env" ] && source "$_SCRIPT_DIR/../config.env"
+# shellcheck source=config.env.example
+if [ -f "$_SCRIPT_DIR/../config.env" ]; then
+    source "$_SCRIPT_DIR/../config.env"
+elif [ -f "$_SCRIPT_DIR/../config.env.example" ]; then
+    source "$_SCRIPT_DIR/../config.env.example"
+fi
 # shellcheck source=lib/ui.sh
 [ -f "$_SCRIPT_DIR/ui.sh" ] && source "$_SCRIPT_DIR/ui.sh"
 # shellcheck source=lib/env.sh
@@ -532,7 +536,7 @@ cert_list() {
 
             if [ -f "$cert_file" ]; then
                 cert_count=$((cert_count + 1))
-                local days exp_date badge level
+                local days exp_date level
                 days="$(cert_get_remaining_days "$cert_file")"
                 exp_date="$(cert_get_expire_date "$cert_file")"
                 level="$(cert_get_status_level "$days")"

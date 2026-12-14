@@ -25,6 +25,7 @@ if [ -f "$CURRENT_BIN_DIR/lib/ui.sh" ] && [ -d "$CURRENT_BIN_DIR/templates" ]; t
     export NGX_LIB_DIR="$CURRENT_BIN_DIR/lib"
     export NGX_TEMPLATES_DIR="$CURRENT_BIN_DIR/templates"
     export NGX_CONFIG_FILE="${NGX_CONFIG_FILE:-$CURRENT_BIN_DIR/config.env}"
+    [ ! -f "$NGX_CONFIG_FILE" ] && [ -f "$CURRENT_BIN_DIR/config.env.example" ] && export NGX_CONFIG_FILE="$CURRENT_BIN_DIR/config.env.example"
 elif [ -d "/usr/share/ngx-cert-manager/lib" ]; then
     # System Installed Mode (/usr/share/ngx-cert-manager)
     export NGX_APP_ROOT="/usr/share/ngx-cert-manager"
@@ -45,6 +46,7 @@ else
     export NGX_LIB_DIR="$CURRENT_BIN_DIR/lib"
     export NGX_TEMPLATES_DIR="$CURRENT_BIN_DIR/templates"
     export NGX_CONFIG_FILE="${NGX_CONFIG_FILE:-$CURRENT_BIN_DIR/config.env}"
+    [ ! -f "$NGX_CONFIG_FILE" ] && [ -f "$CURRENT_BIN_DIR/config.env.example" ] && export NGX_CONFIG_FILE="$CURRENT_BIN_DIR/config.env.example"
 fi
 
 # 2. Source Configuration and Modules
@@ -71,7 +73,7 @@ ngx-cert-manager - Nginx & Let's Encrypt 一体化运维管理套件 v${NGX_CERT
   -h, --help                显示本帮助信息并退出
   -v, --version             显示当前版本信息并退出
   --ssh <user@host[:port]>  通过无痕 SSH 远程代理执行运维操作
-  --ssh-key, -i <key_file>  指定 SSH 连接私钥文件 (例如: ~/ssh/sean)
+  --ssh-key, -i <key_file>  指定 SSH 连接私钥文件 (例如: ~/.ssh/id_rsa)
 
 子命令 (Subcommands):
   site                      反向代理站点管理

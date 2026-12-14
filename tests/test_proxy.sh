@@ -23,7 +23,7 @@ export NGINX_MAIN_CONF="$SANDBOX/etc/nginx/nginx.conf"
 export NGINX_BACKUP_DIR="$SANDBOX/etc/nginx/conf.d/.backup"
 export LETSENCRYPT_LIVE_DIR="$SANDBOX/etc/letsencrypt/live"
 
-source "$PROJECT_ROOT/config.env"
+load_project_config "$PROJECT_ROOT"
 source "$PROJECT_ROOT/lib/ui.sh"
 source "$PROJECT_ROOT/lib/env.sh"
 source "$PROJECT_ROOT/lib/nginx.sh"
@@ -291,5 +291,14 @@ proxy_update_bearer_token "llm-site.example.com" "--remove"
 conf_no_auth="$(cat "$NGINX_CONF_DIR/llm-site.example.com.conf")"
 assert_not_contains "$conf_no_auth" "Bearer Token 访问鉴权" "Bearer auth block removed from config"
 assert_file_not_exists "$NGX_TOKENS_DIR/llm-site.example.com.token" "Token file removed"
+
+# Test 21: WebSocket toggle (--ws / --no-ws) and Bearer token regex escaping
+test_case "proxy_render_config respects ws=0 (--no-ws) and escapes regex characters in Bearer token"
+rendered_nows="$(proxy_render_config "nows.example.com" "127.0.0.1:8000" "/etc/ssl/cert.pem" "/etc/ssl/key.pem" "1" "50m" "0")"
+assert_not_contains "$rendered_nows" "proxy_set_header Upgrade" "ws=0 omits Upgrade header"
+assert_not_contains "$rendered_nows" "connection_upgrade" "ws=0 omits Connection upgrade header"
+
+rendered_dot_tok="$(proxy_render_config "dottok.example.com" "127.0.0.1:8000" "/etc/ssl/cert.pem" "/etc/ssl/key.pem" "1" "50m" "1" "443" "tok.v1+test")"
+assert_contains "$rendered_dot_tok" 'tok\.v1\+test' "Regex metacharacters in Bearer token are escaped"
 
 test_summary

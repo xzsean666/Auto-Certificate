@@ -45,12 +45,24 @@ do_install() {
     log_info "正在复制核心库与模板文件至: $SHARE_DIR"
     cp -r "$SCRIPT_DIR/lib" "$SHARE_DIR/"
     cp -r "$SCRIPT_DIR/templates" "$SHARE_DIR/"
-    cp "$SCRIPT_DIR/config.env" "$SHARE_DIR/"
+
+    local cfg_src=""
+    if [ -f "$SCRIPT_DIR/config.env" ]; then
+        cfg_src="$SCRIPT_DIR/config.env"
+    elif [ -f "$SCRIPT_DIR/config.env.example" ]; then
+        cfg_src="$SCRIPT_DIR/config.env.example"
+        log_warn "未检测到 config.env，使用默认模板 config.env.example 初始化配置。"
+    fi
+
+    if [ -n "$cfg_src" ]; then
+        cp "$cfg_src" "$SHARE_DIR/config.env"
+        [ -f "$SCRIPT_DIR/config.env.example" ] && cp "$SCRIPT_DIR/config.env.example" "$SHARE_DIR/config.env.example"
+    fi
 
     # 3. Copy global configuration
-    if [ ! -f "$CONF_DIR/config.env" ]; then
+    if [ ! -f "$CONF_DIR/config.env" ] && [ -n "$cfg_src" ]; then
         log_info "初始化全局配置文件: $CONF_DIR/config.env"
-        cp "$SCRIPT_DIR/config.env" "$CONF_DIR/config.env"
+        cp "$cfg_src" "$CONF_DIR/config.env"
     else
         log_info "保留已有全局配置文件: $CONF_DIR/config.env"
     fi

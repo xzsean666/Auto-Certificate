@@ -21,7 +21,7 @@ export ACME_WEBROOT_DIR="$SANDBOX/var/www/certbot"
 export SYSTEMD_SYSTEM_DIR="$SANDBOX/etc/systemd/system"
 export CRON_D_DIR="$SANDBOX/etc/cron.d"
 
-source "$PROJECT_ROOT/config.env"
+load_project_config "$PROJECT_ROOT"
 source "$PROJECT_ROOT/lib/ui.sh"
 source "$PROJECT_ROOT/lib/env.sh"
 source "$PROJECT_ROOT/lib/cert.sh"

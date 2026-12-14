@@ -16,7 +16,7 @@ trap 'cleanup_test_sandbox "$SANDBOX"' EXIT
 export LOG_FILE="$SANDBOX/test_domain.log"
 export NO_COLOR=1
 
-source "$PROJECT_ROOT/config.env"
+load_project_config "$PROJECT_ROOT"
 source "$PROJECT_ROOT/lib/ui.sh"
 source "$PROJECT_ROOT/lib/env.sh"
 source "$PROJECT_ROOT/lib/domain.sh"
@@ -65,6 +65,24 @@ if ! domain_is_cloudflare_ip "8.8.8.8"; then
     assert_eq "0" "0" "8.8.8.8 is NOT Cloudflare"
 else
     assert_eq "1" "0" "8.8.8.8 should not be Cloudflare"
+fi
+
+if domain_is_cloudflare_ip "172.71.255.254"; then
+    assert_eq "0" "0" "172.71.255.254 is within 172.64.0.0/13"
+else
+    assert_eq "1" "0" "172.71.255.254 should be within 172.64.0.0/13"
+fi
+
+if ! domain_is_cloudflare_ip "172.72.0.1"; then
+    assert_eq "0" "0" "172.72.0.1 is NOT within 172.64.0.0/13"
+else
+    assert_eq "1" "0" "172.72.0.1 should not be Cloudflare"
+fi
+
+if ! domain_is_cloudflare_ip "104.32.0.1"; then
+    assert_eq "0" "0" "104.32.0.1 is NOT within 104.16.0.0/13 or 104.24.0.0/14"
+else
+    assert_eq "1" "0" "104.32.0.1 should not be Cloudflare"
 fi
 
 # Test 3: Skip check flag behavior

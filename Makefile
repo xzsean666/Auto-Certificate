@@ -17,7 +17,7 @@ help:
 
 lint:
 	@echo "[*] Checking bash syntax on all shell scripts and entrypoints..."
-	@for file in ngx-cert-manager main.sh install.sh config.env lib/*.sh scripts/*.sh tests/*.sh examples/*.sh; do \
+	@for file in ngx-cert-manager main.sh install.sh config.env.example lib/*.sh scripts/*.sh tests/*.sh examples/*.sh; do \
 		if [ -f "$$file" ]; then \
 			bash -n "$$file" || exit 1; \
 			echo "  ✓ Syntax OK: $$file"; \

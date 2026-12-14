@@ -12,8 +12,12 @@ _NGX_LIB_PROXY_LOADED=1
 
 # Ensure dependencies are loaded
 _SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=config.env
-[ -f "$_SCRIPT_DIR/../config.env" ] && source "$_SCRIPT_DIR/../config.env"
+# shellcheck source=config.env.example
+if [ -f "$_SCRIPT_DIR/../config.env" ]; then
+    source "$_SCRIPT_DIR/../config.env"
+elif [ -f "$_SCRIPT_DIR/../config.env.example" ]; then
+    source "$_SCRIPT_DIR/../config.env.example"
+fi
 # shellcheck source=lib/ui.sh
 [ -f "$_SCRIPT_DIR/ui.sh" ] && source "$_SCRIPT_DIR/ui.sh"
 # shellcheck source=lib/env.sh
@@ -35,14 +39,43 @@ proxy_normalize_upstream() {
     fi
 }
 
+# Helper: escape sed replacement special chars (\, &, |)
+_proxy_escape_sed_repl() {
+    printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'
+}
+
+# Helper: escape PCRE metacharacters in a single bearer token
+_proxy_escape_token_regex() {
+    printf '%s' "$1" | sed -e 's/[][\.+*?^$(){}|/]/\\&/g'
+}
+
 # Helper: generate Bearer auth block into temporary file if token is specified
 _proxy_create_bearer_auth_snippet() {
     local token="$1"
     [ -z "$token" ] && return 0
 
-    # Normalize token: replace spaces, commas to pipe (|) regex alternation
-    local clean_token
-    clean_token="$(echo "$token" | tr -d ' ' | tr ',' '|')"
+    # Normalize comma-separated tokens into escaped regex alternation (tok1|tok2)
+    local IFS=','
+    local -a raw_tokens=()
+    local -a escaped_tokens=()
+    read -r -a raw_tokens <<< "$token"
+    for item in "${raw_tokens[@]}"; do
+        item="${item//[[:space:]]/}"
+        [ -z "$item" ] && continue
+        escaped_tokens+=("$(_proxy_escape_token_regex "$item")")
+    done
+    [ "${#escaped_tokens[@]}" -eq 0 ] && return 0
+
+    local clean_token=""
+    local tok_idx=0
+    for esc in "${escaped_tokens[@]}"; do
+        if [ "$tok_idx" -eq 0 ]; then
+            clean_token="$esc"
+        else
+            clean_token="${clean_token}|${esc}"
+        fi
+        tok_idx=$((tok_idx + 1))
+    done
 
     local auth_tmp
     auth_tmp="$(mktemp /tmp/ngx_bearer_XXXXXX.conf 2>/dev/null || mktemp)"
@@ -63,6 +96,61 @@ _proxy_create_bearer_auth_snippet() {
         }
 EOF
     echo "$auth_tmp"
+}
+
+# Helper: generate WebSocket upgrade directives into temporary file
+_proxy_create_websocket_snippet() {
+    local ws_enabled="$1"
+    if [ "$ws_enabled" = "0" ] || [ "$ws_enabled" = "false" ] || [ "$ws_enabled" = "--no-ws" ]; then
+        return 0
+    fi
+    local ws_tmp
+    ws_tmp="$(mktemp /tmp/ngx_ws_XXXXXX.conf 2>/dev/null || mktemp)"
+    cat << 'EOF' > "$ws_tmp"
+        # WebSocket 协议升级支持
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+EOF
+    echo "$ws_tmp"
+}
+
+# Helper: replace snippet placeholders in rendered config and clean up temp files
+_proxy_apply_snippets() {
+    local rendered="$1"
+    local auth_snippet_file="$2"
+    local lua_snippet_file="$3"
+    local ws_snippet_file="$4"
+    local stream_snippet_file="$5"
+
+    if [ -n "$auth_snippet_file" ] && [ -f "$auth_snippet_file" ]; then
+        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{BEARER_AUTH_DIRECTIVE}}/{r $auth_snippet_file" -e "d}")"
+        rm -f "$auth_snippet_file"
+    else
+        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{BEARER_AUTH_DIRECTIVE}}/d")"
+    fi
+
+    if [ -n "$lua_snippet_file" ] && [ -f "$lua_snippet_file" ]; then
+        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{LLM_LUA_INTERCEPT_DIRECTIVE}}/{r $lua_snippet_file" -e "d}")"
+        rm -f "$lua_snippet_file"
+    else
+        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{LLM_LUA_INTERCEPT_DIRECTIVE}}/d")"
+    fi
+
+    if [ -n "$ws_snippet_file" ] && [ -f "$ws_snippet_file" ]; then
+        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{WEBSOCKET_DIRECTIVES}}/{r $ws_snippet_file" -e "d}")"
+        rm -f "$ws_snippet_file"
+    else
+        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{WEBSOCKET_DIRECTIVES}}/d")"
+    fi
+
+    if [ -n "$stream_snippet_file" ] && [ -f "$stream_snippet_file" ]; then
+        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{PROXY_STREAMING_DIRECTIVES}}/{r $stream_snippet_file" -e "d}")"
+        rm -f "$stream_snippet_file"
+    else
+        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{PROXY_STREAMING_DIRECTIVES}}/d")"
+    fi
+
+    printf "%s\n" "$rendered"
 }
 
 # Helper: generate streaming & buffering directives into temporary file
@@ -205,48 +293,42 @@ proxy_render_config() {
     if [ "$is_llm" -eq 1 ] && nginx_supports_lua; then
         lua_snippet_file="$(_proxy_create_llm_lua_snippet)"
     fi
+    local ws_snippet_file=""
+    ws_snippet_file="$(_proxy_create_websocket_snippet "$ws")"
     local stream_snippet_file
     stream_snippet_file="$(_proxy_create_streaming_snippet "$is_llm")"
+
+    # Escape replacement values for sed
+    local esc_upstream esc_cert esc_key esc_hsts esc_webroot esc_timeout
+    esc_upstream="$(_proxy_escape_sed_repl "$norm_upstream")"
+    esc_cert="$(_proxy_escape_sed_repl "$cert_path")"
+    esc_key="$(_proxy_escape_sed_repl "$key_path")"
+    esc_hsts="$(_proxy_escape_sed_repl "$hsts_line")"
+    esc_webroot="$(_proxy_escape_sed_repl "$webroot")"
+    esc_timeout="$(_proxy_escape_sed_repl "$read_timeout")"
 
     # Read template and substitute variables safely
     local rendered
     rendered="$(sed \
         -e "s|{{DOMAIN}}|${domain}|g" \
         -e "s|{{CREATED_AT}}|${now_str}|g" \
-        -e "s|{{UPSTREAM_TARGET}}|${norm_upstream}|g" \
+        -e "s|{{UPSTREAM_TARGET}}|${esc_upstream}|g" \
         -e "s|{{LLM_OPT_HEADER}}|${llm_header}|g" \
-        -e "s|{{ACME_WEBROOT_DIR}}|${webroot}|g" \
+        -e "s|{{ACME_WEBROOT_DIR}}|${esc_webroot}|g" \
         -e "s|{{IPV6_LISTEN_80}}|${ipv6_80}|g" \
         -e "s|{{SSL_LISTEN_443}}|${ssl_listen_443}|g" \
         -e "s|{{IPV6_LISTEN_443}}|${ipv6_443}|g" \
         -e "s|{{HTTP2_DIRECTIVE}}|${http2_directive}|g" \
-        -e "s|{{SSL_CERT_PATH}}|${cert_path}|g" \
-        -e "s|{{SSL_KEY_PATH}}|${key_path}|g" \
-        -e "s|{{HSTS_HEADER}}|${hsts_line}|g" \
+        -e "s|{{SSL_CERT_PATH}}|${esc_cert}|g" \
+        -e "s|{{SSL_KEY_PATH}}|${esc_key}|g" \
+        -e "s|{{HSTS_HEADER}}|${esc_hsts}|g" \
         -e "s|{{CLIENT_MAX_BODY_SIZE}}|${body_size}|g" \
         -e "s|{{PROXY_CONNECT_TIMEOUT}}|${conn_timeout}|g" \
-        -e "s|{{PROXY_SEND_TIMEOUT}}|${send_timeout}|g" \
-        -e "s|{{PROXY_READ_TIMEOUT}}|${read_timeout}|g" \
+        -e "s|{{PROXY_SEND_TIMEOUT}}|$(_proxy_escape_sed_repl "$send_timeout")|g" \
+        -e "s|{{PROXY_READ_TIMEOUT}}|${esc_timeout}|g" \
         "$tpl_file")"
 
-    if [ -n "$auth_snippet_file" ] && [ -f "$auth_snippet_file" ]; then
-        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{BEARER_AUTH_DIRECTIVE}}/{r $auth_snippet_file" -e "d}")"
-        rm -f "$auth_snippet_file"
-    else
-        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{BEARER_AUTH_DIRECTIVE}}/d")"
-    fi
-
-    if [ -n "$lua_snippet_file" ] && [ -f "$lua_snippet_file" ]; then
-        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{LLM_LUA_INTERCEPT_DIRECTIVE}}/{r $lua_snippet_file" -e "d}")"
-        rm -f "$lua_snippet_file"
-    else
-        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{LLM_LUA_INTERCEPT_DIRECTIVE}}/d")"
-    fi
-
-    rendered="$(printf "%s\n" "$rendered" | sed -e "/{{PROXY_STREAMING_DIRECTIVES}}/{r $stream_snippet_file" -e "d}")"
-    rm -f "$stream_snippet_file"
-
-    printf "%s\n" "$rendered"
+    _proxy_apply_snippets "$rendered" "$auth_snippet_file" "$lua_snippet_file" "$ws_snippet_file" "$stream_snippet_file"
 }
 
 # 3. Render Nginx Reverse Proxy Configuration (HTTP-Only / Cloudflare Proxy Mode)
@@ -312,41 +394,30 @@ proxy_render_http_config() {
     if [ "$is_llm" -eq 1 ] && nginx_supports_lua; then
         lua_snippet_file="$(_proxy_create_llm_lua_snippet)"
     fi
+    local ws_snippet_file=""
+    ws_snippet_file="$(_proxy_create_websocket_snippet "$ws")"
     local stream_snippet_file
     stream_snippet_file="$(_proxy_create_streaming_snippet "$is_llm")"
+
+    local esc_upstream esc_webroot
+    esc_upstream="$(_proxy_escape_sed_repl "$norm_upstream")"
+    esc_webroot="$(_proxy_escape_sed_repl "$webroot")"
 
     local rendered
     rendered="$(sed \
         -e "s|{{DOMAIN}}|${domain}|g" \
         -e "s|{{CREATED_AT}}|${now_str}|g" \
-        -e "s|{{UPSTREAM_TARGET}}|${norm_upstream}|g" \
+        -e "s|{{UPSTREAM_TARGET}}|${esc_upstream}|g" \
         -e "s|{{LLM_OPT_HEADER}}|${llm_header}|g" \
-        -e "s|{{ACME_WEBROOT_DIR}}|${webroot}|g" \
+        -e "s|{{ACME_WEBROOT_DIR}}|${esc_webroot}|g" \
         -e "s|{{IPV6_LISTEN_80}}|${ipv6_80}|g" \
         -e "s|{{CLIENT_MAX_BODY_SIZE}}|${body_size}|g" \
         -e "s|{{PROXY_CONNECT_TIMEOUT}}|${conn_timeout}|g" \
-        -e "s|{{PROXY_SEND_TIMEOUT}}|${send_timeout}|g" \
-        -e "s|{{PROXY_READ_TIMEOUT}}|${read_timeout}|g" \
+        -e "s|{{PROXY_SEND_TIMEOUT}}|$(_proxy_escape_sed_repl "$send_timeout")|g" \
+        -e "s|{{PROXY_READ_TIMEOUT}}|$(_proxy_escape_sed_repl "$read_timeout")|g" \
         "$tpl_file")"
 
-    if [ -n "$auth_snippet_file" ] && [ -f "$auth_snippet_file" ]; then
-        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{BEARER_AUTH_DIRECTIVE}}/{r $auth_snippet_file" -e "d}")"
-        rm -f "$auth_snippet_file"
-    else
-        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{BEARER_AUTH_DIRECTIVE}}/d")"
-    fi
-
-    if [ -n "$lua_snippet_file" ] && [ -f "$lua_snippet_file" ]; then
-        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{LLM_LUA_INTERCEPT_DIRECTIVE}}/{r $lua_snippet_file" -e "d}")"
-        rm -f "$lua_snippet_file"
-    else
-        rendered="$(printf "%s\n" "$rendered" | sed -e "/{{LLM_LUA_INTERCEPT_DIRECTIVE}}/d")"
-    fi
-
-    rendered="$(printf "%s\n" "$rendered" | sed -e "/{{PROXY_STREAMING_DIRECTIVES}}/{r $stream_snippet_file" -e "d}")"
-    rm -f "$stream_snippet_file"
-
-    printf "%s\n" "$rendered"
+    _proxy_apply_snippets "$rendered" "$auth_snippet_file" "$lua_snippet_file" "$ws_snippet_file" "$stream_snippet_file"
 }
 
 # 4. Transactional Write & Atomic Rollback Engine

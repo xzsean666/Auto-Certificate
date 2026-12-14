@@ -22,7 +22,7 @@ export NGINX_CONF_DIR="$SANDBOX/etc/nginx/conf.d"
 export NGINX_MAIN_CONF="$SANDBOX/etc/nginx/nginx.conf"
 export NGINX_BACKUP_DIR="$SANDBOX/etc/nginx/conf.d/.backup"
 
-source "$PROJECT_ROOT/config.env"
+load_project_config "$PROJECT_ROOT"
 source "$PROJECT_ROOT/lib/ui.sh"
 source "$PROJECT_ROOT/lib/env.sh"
 source "$PROJECT_ROOT/lib/nginx.sh"

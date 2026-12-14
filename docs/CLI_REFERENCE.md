@@ -18,6 +18,7 @@
   - [4. 定时续期守护 (timer)](#4-定时续期守护-timer)
   - [5. 综合体检 (diagnose)](#5-综合体检-diagnose)
   - [6. 远程无痕代理 (--ssh / remote)](#6-远程无痕代理---ssh--remote)
+  - [7. Bearer Token 凭据管理 (token)](#7-bearer-token-凭据管理-token)
 
 ---
 
@@ -99,7 +100,7 @@ sudo ngx-cert cert issue --domain "*.example.com" --email admin@example.com --dn
 > **说明**：通过 `--ssh` 和 `--ssh-key` 直接连接远端机器，本地 `config.env` 中的 Cloudflare Token 会自动安全打包并流式传输，在远端无痕执行，配置完成后自动销毁临时环境。
 
 ```bash
-./ngx-cert-manager --ssh root@192.168.1.100 --ssh-key ~/ssh/sean site add \
+./ngx-cert-manager --ssh root@192.168.1.100 --ssh-key ~/.ssh/id_rsa site add \
     --domain app.example.com \
     --upstream 127.0.0.1:10101 \
     --email admin@example.com \
@@ -177,23 +178,23 @@ sudo ngx-cert site add \
 
 ```bash
 # 模式 A: 自动生成并轮转全新高强度 Token (无需手动指定)
-sudo ngx-cert site update-bearer --domain server-10001.002788.xyz
+sudo ngx-cert site update-bearer --domain api.example.com
 # 或使用顶层 token 命令:
-sudo ngx-cert token update --domain server-10001.002788.xyz
+sudo ngx-cert token update --domain api.example.com
 
 # 模式 B: 更新为指定的自定义 Token (支持多个 Token，逗号分隔)
-sudo ngx-cert site update-bearer --domain server-10001.002788.xyz --token "sk-new-super-secret-key"
+sudo ngx-cert site update-bearer --domain api.example.com --token "sk-new-super-secret-key"
 
 # 模式 C: 查看当前域名配置的 Bearer Token 凭证
-sudo ngx-cert token get --domain server-10001.002788.xyz
+sudo ngx-cert token get --domain api.example.com
 
 # 模式 D: 列出系统中所有反代站点配置的 Bearer Token
 sudo ngx-cert token list
 
 # 模式 E: 移除该域名的 Bearer 鉴权保护 (恢复透明代理)
-sudo ngx-cert site update-bearer --domain server-10001.002788.xyz --remove
+sudo ngx-cert site update-bearer --domain api.example.com --remove
 # 或:
-sudo ngx-cert token delete --domain server-10001.002788.xyz
+sudo ngx-cert token delete --domain api.example.com
 ```
 
 ---
@@ -253,7 +254,7 @@ sequenceDiagram
 
 | 命令 | 参数说明 | 作用描述 |
 | :--- | :--- | :--- |
-| `ngx-cert site add` | `--domain <域名>` *(必填)*<br>`--upstream <后端地址>` *(必填)*<br>`--email <邮箱>` *(申请证书时推荐)*<br>`--auth-bearer <token>` *(可选: 为无鉴权后端添加 Bearer 鉴权)*<br>`--https-port <端口>` *(可选内部 HTTPS 监听端口)*<br>`--dns-cf` *(启用 Cloudflare DNS-01 验证)*<br>`--cf-token <token>` *(指定 Cloudflare API Token)*<br>`--no-ssl` 或 `--http-only` *(开启纯 HTTP 反代)*<br>`--hsts` / `--no-hsts` *(开启/关闭 HSTS)*<br>`--ws` / `--no-ws` *(开启/关闭 WebSocket)*<br>`--body-size <大小>` *(上传限制，默认 50m)*<br>`--staging` *(沙箱演练测试证书)*<br>`--skip-dns-check` *(跳过 DNS 校验)* | 一键完成域名检验、证书申请、安全配置生成与平滑生效 |
+| `ngx-cert site add` | `--domain <域名>` *(必填)*<br>`--upstream <后端地址>` *(必填)*<br>`--email <邮箱>` *(申请证书时推荐)*<br>`--auth-bearer [token]` / `--gen-bearer` *(可选: 添加或自动生成 Bearer 鉴权)*<br>`--optimize-llm` / `--llm` *(可选: LLM 600s 超时 + 零缓冲 SSE 流式)*<br>`--timeout <时长>` *(可选: 自定义超时，如 `1200s`)*<br>`--https-port <端口>` *(可选内部 HTTPS 监听端口)*<br>`--webroot` *(默认 HTTP-01)* / `--dns-cf` *(Cloudflare DNS-01)*<br>`--cf-token <token>` *(指定 Cloudflare API Token)*<br>`--no-ssl` 或 `--http-only` *(开启纯 HTTP 反代)*<br>`--hsts` / `--no-hsts` *(开启/关闭 HSTS)*<br>`--ws` / `--no-ws` *(开启/关闭 WebSocket 协议升级)*<br>`--body-size <大小>` *(上传限制，默认 `50m`，LLM 模式 `100m`)*<br>`--staging` *(沙箱演练测试证书)*<br>`--skip-dns-check` *(跳过 DNS 校验)* | 一键完成域名检验、证书申请、安全配置生成与平滑生效 |
 | `ngx-cert site list` | 无 | 查看当前服务器上所有受管站点的大盘与状态 |
 | `ngx-cert site get` | `--domain <域名>` | 打印查看指定站点的实际 Nginx 配置文件内容 |
 | `ngx-cert site update-bearer` | `--domain <域名>` *(必填)*<br>`--token <新Token>` *(可选指定)*<br>`--remove` *(可选移除鉴权)* | 根据域名原子更新、轮转或移除 Bearer Token 鉴权 |
@@ -277,6 +278,7 @@ sequenceDiagram
 | 命令 | 作用描述 |
 | :--- | :--- |
 | `ngx-cert nginx status` | 查看 Nginx 安装状态、版本号及当前运行状态 |
+| `ngx-cert nginx install` | 通过系统包管理器自动安装 Nginx |
 | `ngx-cert nginx test` | 执行严格的 Nginx 配置文件语法自检 (`nginx -t`) |
 | `ngx-cert nginx reload` | 语法自检通过后平滑重载服务 (`systemctl reload` / `nginx -s reload`) |
 | `ngx-cert nginx start` / `stop` / `restart` | 控制 Nginx 进程启动、停止与重启 |
